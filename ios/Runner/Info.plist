@@ -72,5 +72,19 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>SnapRoll necesita la ubicación en segundo plano para registrar la posición de las asignaciones por seguridad.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>SnapRoll necesita la ubicación en segundo plano para registrar la posición de las asignaciones por seguridad.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>location</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>snaproll.periodic.assignments</string>
+		<string>snaproll.quick.location</string>
+	</array>
 </dict>
 </plist>

@@ -169,12 +169,49 @@ class _AssignmentDetailScreenState extends State<AssignmentDetailScreen> {
     if (result == null || !mounted) return;
 
     final queued = result == FinalizeResult.queued;
+    await _load();
+    if (!mounted) return;
+
+    // Some self-created assignments cannot be closed by the API, but their
+    // evidence/report can still be uploaded through individual endpoints.
+    final stillActive = _detail?.assignment.isActive ?? false;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           queued
-              ? 'Sin conexi�n: fotos y reporte quedaron en espera. Se enviar�n solos al recuperar internet.'
-              : 'Asignaci�n finalizada. Evidencias y reporte enviados.',
+              ? 'Sin conexión: fotos y reporte quedaron en espera. Se enviarán solos al recuperar internet.'
+              : stillActive
+              ? 'Evidencias y reporte enviados. La asignación sigue abierta porque el servidor no permitió cerrarla.'
+              : 'Asignación finalizada. Evidencias y reporte enviados.',
+        ),
+      ),
+    );
+  }
+
+  /// Subir evidencia de forma independiente (útil cuando el servidor no
+  /// permite cerrar la asignación, p. ej. asignaciones creadas por el propio
+  /// trabajador). Si no hay internet, la foto queda en la cola local.
+  Future<void> _uploadEvidence(int assignmentId) async {
+    final saved = await showEvidenceSheet(context, assignmentId);
+    if (saved != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Evidencia guardada. Si no hay conexión se enviará automáticamente.',
+        ),
+      ),
+    );
+    await _load();
+  }
+
+  /// Enviar un reporte de forma independiente a la finalización.
+  Future<void> _sendReport(int assignmentId) async {
+    final saved = await showReportSheet(context, assignmentId);
+    if (saved != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Reporte guardado. Si no hay conexión se enviará automáticamente.',
         ),
       ),
     );
@@ -230,12 +267,18 @@ class _AssignmentDetailScreenState extends State<AssignmentDetailScreen> {
                         working: _working,
                         onFinalize: () => _finalize(assignment),
                         onIncomplete: () => _markIncomplete(assignment),
+                        onEvidence: () => _uploadEvidence(assignment.id),
+                        onReport: () => _sendReport(assignment.id),
                       ),
-                    if (assignment.isClosed)
+                    if (assignment.isClosed) ...[
                       OutlinedButton.icon(
-                        onPressed: _working ? null : () => _finalize(assignment),
+                        onPressed: _working
+                            ? null
+                            : () => _finalize(assignment),
                         icon: const Icon(Icons.add_a_photo_outlined, size: 18),
-                        label: const Text('Agregar evidencias o documentos faltantes'),
+                        label: const Text(
+                          'Agregar evidencias o documentos faltantes',
+                        ),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(46),
                           shape: RoundedRectangleBorder(
@@ -243,6 +286,37 @@ class _AssignmentDetailScreenState extends State<AssignmentDetailScreen> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _working
+                                  ? null
+                                  : () => _uploadEvidence(assignment.id),
+                              icon: const Icon(
+                                Icons.photo_camera_outlined,
+                                size: 17,
+                              ),
+                              label: const Text('Evidencia'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _working
+                                  ? null
+                                  : () => _sendReport(assignment.id),
+                              icon: const Icon(
+                                Icons.description_outlined,
+                                size: 17,
+                              ),
+                              label: const Text('Reporte'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     _EvidenceSection(
                       evidence: detail.evidence
@@ -720,11 +794,15 @@ class _ActionsCard extends StatelessWidget {
     required this.working,
     required this.onFinalize,
     required this.onIncomplete,
+    required this.onEvidence,
+    required this.onReport,
   });
 
   final bool working;
   final VoidCallback onFinalize;
   final VoidCallback onIncomplete;
+  final VoidCallback onEvidence;
+  final VoidCallback onReport;
 
   @override
   Widget build(BuildContext context) {
@@ -751,6 +829,26 @@ class _ActionsCard extends StatelessWidget {
           'Sube las fotos y env�a el reporte en un solo paso.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 10.8, color: SrColors.mutedSoft),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: working ? null : onEvidence,
+                icon: const Icon(Icons.photo_camera_outlined, size: 17),
+                label: const Text('Evidencia'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: working ? null : onReport,
+                icon: const Icon(Icons.description_outlined, size: 17),
+                label: const Text('Reporte'),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 2),
         TextButton.icon(
@@ -1130,4 +1228,3 @@ class _ReportCard extends StatelessWidget {
     );
   }
 }
-

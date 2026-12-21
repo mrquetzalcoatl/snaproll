@@ -55,8 +55,8 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
-  /// Abre el trabajo tocado en una notificaci¢n. Si la app a£n no tiene
-  /// sesi¢n, el aviso queda pendiente y se abre al iniciar sesi¢n.
+  /// Abre el trabajo tocado en una notificaci√≥n. Si la app a√∫n no tiene
+  /// sesi√≥n, el aviso queda pendiente y se abre al iniciar sesi√≥n.
   void _openFromNotification(int assignmentId) {
     if (!mounted) {
       NotificationService.instance.rememberPending(assignmentId);
@@ -126,7 +126,7 @@ class _HomeShellState extends State<HomeShell> {
     if (created == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Asignaci¢n creada y agregada a tu bandeja.'),
+          content: Text('Asignaci√≥n creada y agregada a tu bandeja.'),
         ),
       );
       await state.refreshAssignments();
@@ -391,7 +391,7 @@ class _CreateButton extends StatelessWidget {
           ),
           const SizedBox(height: 1),
           const Text(
-            'Crear\nasignaci¢n',
+            'Crear\nasignaci√≥n',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 8.5,
@@ -407,7 +407,7 @@ class _CreateButton extends StatelessWidget {
 }
 
 /* -------------------------------------------------------------------------
- * Hoy ˙ Asignaciones activas
+ * Hoy ¬∑ Asignaciones activas
  * ---------------------------------------------------------------------- */
 
 class AssignmentsTab extends StatefulWidget {
@@ -469,7 +469,7 @@ class _AssignmentsTabState extends State<AssignmentsTab> {
                 ],
               ),
               const Text(
-                'Selecciona la asignaci¢n que deseas destacar en tu tarjeta principal de hoy:',
+                'Selecciona la asignaci√≥n que deseas destacar en tu tarjeta principal de hoy:',
                 style: TextStyle(fontSize: 12.5, color: SrColors.muted),
               ),
               const SizedBox(height: 14),
@@ -530,7 +530,7 @@ class _AssignmentsTabState extends State<AssignmentsTab> {
                                   const SizedBox(height: 2),
                                   Text(
                                     item.companyName.isNotEmpty
-                                        ? '${item.companyName} ˙ ${item.statusLabel}'
+                                        ? '${item.companyName} ¬∑ ${item.statusLabel}'
                                         : item.statusLabel,
                                     style: const TextStyle(
                                       fontSize: 11.5,
@@ -596,7 +596,7 @@ class _AssignmentsTabState extends State<AssignmentsTab> {
                           ? 'Hola'
                           : '${_greeting()}, ${firstNameOf(user.name)}',
                       subtitle: open.isEmpty
-                          ? 'No tienes trabajos abiertos. Buen d°a.'
+                          ? 'No tienes trabajos abiertos. Buen d√≠a.'
                           : open.length == 1
                           ? 'Tienes 1 trabajo abierto.'
                           : 'Tienes ${open.length} trabajos abiertos.',
@@ -681,7 +681,7 @@ class _AssignmentsTabState extends State<AssignmentsTab> {
                     const SizedBox(height: 20),
                     if (open.isNotEmpty)
                       SectionTitle(
-                        title: 'Tu d°a',
+                        title: 'Tu d√≠a',
                         action: TextButton(
                           onPressed: widget.onSeeAll,
                           style: TextButton.styleFrom(
@@ -719,8 +719,8 @@ class _AssignmentsTabState extends State<AssignmentsTab> {
                 child: SrCard(
                   child: EmptyState(
                     icon: Icons.task_alt_rounded,
-                    title: 'Todo al d°a',
-                    message: 'No tienes trabajos pendientes. Si surge algo, rep¢rtalo con el bot¢n +.',
+                    title: 'Todo al d√≠a',
+                    message: 'No tienes trabajos pendientes. Si surge algo, rep√≥rtalo con el bot√≥n +.',
                     action: OutlinedButton.icon(
                       onPressed: state.refreshAssignments,
                       icon: const Icon(Icons.refresh_rounded, size: 17),
@@ -758,7 +758,7 @@ class _AssignmentsTabState extends State<AssignmentsTab> {
 
   static String _greeting() {
     final hour = DateTime.now().hour;
-    if (hour < 12) return 'Buenos d°as';
+    if (hour < 12) return 'Buenos d√≠as';
     if (hour < 19) return 'Buenas tardes';
     return 'Buenas noches';
   }
@@ -838,7 +838,7 @@ class _NextJobHero extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        overdue ? 'ATENCI‡N ˙ VENCIDA' : 'SIGUIENTE TRABAJO',
+                        overdue ? 'ATENCIŒ±N ¬∑ VENCIDA' : 'SIGUIENTE TRABAJO',
                         style: const TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
@@ -898,7 +898,7 @@ class _NextJobHero extends StatelessWidget {
                 const SizedBox(height: 5),
                 _HeroLine(
                   icon: Icons.business_rounded,
-                  text: location.isEmpty ? company : '$company ˙ $location',
+                  text: location.isEmpty ? company : '$company ¬∑ $location',
                 ),
                 if (assignment.address.isNotEmpty) ...[
                   const SizedBox(height: 4),
@@ -960,7 +960,7 @@ class _NextJobHero extends StatelessWidget {
                           ),
                         ),
                         icon: const Icon(Icons.map_outlined, size: 16),
-                        label: const Text('C¢mo llegar'),
+                        label: const Text('C√≥mo llegar'),
                       ),
                     ),
                   ],
@@ -1108,7 +1108,7 @@ class _DayCard extends StatelessWidget {
           ),
           const SizedBox(height: 3),
           Text(
-            location.isEmpty ? company : '$company ˙ $location',
+            location.isEmpty ? company : '$company ¬∑ $location',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -1128,7 +1128,7 @@ class _DayCard extends StatelessWidget {
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  address.isEmpty ? 'Sin direcci¢n' : address,
+                  address.isEmpty ? 'Sin direcci√≥n' : address,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -1173,30 +1173,30 @@ class _OfflineCard extends StatelessWidget {
 
     if (syncing) {
       title = 'Sincronizando cambios.';
-      subtitle = 'Estamos enviando lo que qued¢ guardado en el telÇfono.';
+      subtitle = 'Estamos enviando lo que qued√≥ guardado en el tel√©fono.';
       pill = 'Enviando';
       icon = Icons.sync_rounded;
       color = SrColors.info;
     } else if (pending > 0) {
-      title = pending == 1 ? '1 env°o en espera' : '$pending env°os en espera';
+      title = pending == 1 ? '1 env√≠o en espera' : '$pending env√≠os en espera';
       subtitle = online
-          ? 'Se est†n enviando ahora. Si no hay se§al, se reintentar† solo.'
-          : 'Est†n guardados en el telÇfono. Se enviar†n solos cuando vuelva internet.';
+          ? 'Se est√°n enviando ahora. Si no hay se√±al, se reintentar√° solo.'
+          : 'Est√°n guardados en el tel√©fono. Se enviar√°n solos cuando vuelva internet.';
       pill = 'En espera';
       icon = Icons.cloud_upload_outlined;
       color = SrColors.warning;
     } else if (!online) {
-      title = 'Sin conexi¢n';
-      subtitle = 'Est†s viendo las asignaciones guardadas. Los cambios se enviar†n al recuperar se§al.';
-      pill = 'Sin se§al';
+      title = 'Sin conexi√≥n';
+      subtitle = 'Est√°s viendo las asignaciones guardadas. Los cambios se enviar√°n al recuperar se√±al.';
+      pill = 'Sin se√±al';
       icon = Icons.cloud_off_outlined;
       color = SrColors.warning;
     } else {
       title = 'Todo sincronizado';
       subtitle = state.lastSyncAt == null
           ? 'Las asignaciones se actualizan solas cada 15 segundos.'
-          : 'Èltima actualizaci¢n: ${formatClock(state.lastSyncAt)}. Se revisa cada 15 segundos.';
-      pill = 'En l°nea';
+          : 'Œòltima actualizaci√≥n: ${formatClock(state.lastSyncAt)}. Se revisa cada 15 segundos.';
+      pill = 'En l√≠nea';
       icon = Icons.cloud_done_outlined;
       color = SrColors.success;
     }
@@ -1326,7 +1326,7 @@ class _AllAssignmentsTabState extends State<AllAssignmentsTab> {
                     title: _tab == 0 ? 'Nada abierto' : 'Sin historial',
                     message: _tab == 0
                         ? 'No tienes trabajos pendientes por ahora.'
-                        : 'Aqu° aparecer†n los trabajos que ya reportaste.',
+                        : 'Aqu√≠ aparecer√°n los trabajos que ya reportaste.',
                   ),
                 ),
               ),
@@ -1389,7 +1389,7 @@ class HistoryTab extends StatelessWidget {
                 eyebrow: 'Mi trabajo',
                 title: 'Historial',
                 subtitle:
-                    '${history.length} trabajos reportados ˙ $done finalizados.',
+                    '${history.length} trabajos reportados ¬∑ $done finalizados.',
               ),
             ),
           ),
@@ -1405,8 +1405,8 @@ class HistoryTab extends StatelessWidget {
                 child: SrCard(
                   child: EmptyState(
                     icon: Icons.history_rounded,
-                    title: 'Sin historial todav°a',
-                    message: 'Cuando reportes tu primer trabajo aparecer† aqu° con su resultado.',
+                    title: 'Sin historial todav√≠a',
+                    message: 'Cuando reportes tu primer trabajo aparecer√° aqu√≠ con su resultado.',
                   ),
                 ),
               ),
@@ -1423,7 +1423,7 @@ class HistoryTab extends StatelessWidget {
                         TimelineItem(
                           title: history[index].title,
                           subtitle:
-                              '${history[index].companyName.isNotEmpty ? history[index].companyName : history[index].typeLabel} ˙ ${formatShortDate(history[index].dueDate ?? history[index].updatedAt)}${history[index].evidenceCount > 0 ? ' ˙ ${history[index].evidenceCount} evidencias' : ''}',
+                              '${history[index].companyName.isNotEmpty ? history[index].companyName : history[index].typeLabel} ¬∑ ${formatShortDate(history[index].dueDate ?? history[index].updatedAt)}${history[index].evidenceCount > 0 ? ' ¬∑ ${history[index].evidenceCount} evidencias' : ''}',
                           color: statusColor(history[index].status),
                           last: index == history.length - 1,
                           trailing: StatusPill(
@@ -1513,7 +1513,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Activa los avisos emergentes y el sonido del canal de SnapRoll en los ajustes del telÇfono.',
+            'Activa los avisos emergentes y el sonido del canal de SnapRoll en los ajustes del tel√©fono.',
           ),
         ),
       );
@@ -1544,7 +1544,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
         content: Text(
           shown
               ? 'Aviso de prueba enviado. Revisa tu barra de notificaciones.'
-              : 'No se pudo mostrar el aviso. Revisa los permisos del telÇfono.',
+              : 'No se pudo mostrar el aviso. Revisa los permisos del tel√©fono.',
         ),
       ),
     );
@@ -1668,10 +1668,10 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                       _KvRow(label: 'Usuario', value: user.name),
                       _KvRow(
                         label: 'Trabajos',
-                        value: '$total asignados ˙ $done finalizados',
+                        value: '$total asignados ¬∑ $done finalizados',
                       ),
                       _KvRow(
-                        label: 'Èltimo acceso',
+                        label: 'Œòltimo acceso',
                         value: formatDate(user.lastLoginAt, withTime: true),
                       ),
                     ],
@@ -1683,7 +1683,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SectionTitle(title: 'Este telÇfono'),
+                      const SectionTitle(title: 'Este tel√©fono'),
                       const SizedBox(height: 8),
                       _PhoneRow(
                         icon: Icons.dns_outlined,
@@ -1694,20 +1694,20 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                       _PhoneRow(
                         icon: Icons.sync_rounded,
                         color: SrColors.success,
-                        title: 'Sincronizaci¢n',
+                        title: 'Sincronizaci√≥n',
                         subtitle:
-                            'Todo lo pendiente se env°a al recuperar se§al',
+                            'Todo lo pendiente se env√≠a al recuperar se√±al',
                       ),
                       _PhoneRow(
                         icon: Icons.place_outlined,
                         color: SrColors.info,
-                        title: 'Ubicaci¢n',
+                        title: 'Ubicaci√≥n',
                         subtitle: 'Solo mientras tienes un trabajo abierto',
                       ),
                       _PhoneRow(
                         icon: Icons.phone_outlined,
                         color: SrColors.orange,
-                        title: 'TelÇfono',
+                        title: 'Tel√©fono',
                         subtitle: user.phone.isEmpty
                             ? 'Sin registrar'
                             : user.phone,
@@ -1742,7 +1742,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                         },
                       ),
                       _AlertToggle(
-                        title: 'Vibraci¢n',
+                        title: 'Vibraci√≥n',
                         subtitle: 'Vibrar al recibir un aviso',
                         value: notifications.vibration,
                         enabled: notifications.enabled,
@@ -1814,7 +1814,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                       SizedBox(width: 9),
                       Expanded(
                         child: Text(
-                          'La contrase§a la asigna el administrador. Si la olvidaste, p°dele que la restablezca.',
+                          'La contrase√±a la asigna el administrador. Si la olvidaste, p√≠dele que la restablezca.',
                           style: TextStyle(
                             fontSize: 11.6,
                             color: SrColors.warning,
@@ -1830,7 +1830,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                 OutlinedButton.icon(
                   onPressed: () => _changePassword(context),
                   icon: const Icon(Icons.settings_outlined, size: 18),
-                  label: const Text('Cambiar contrase§a'),
+                  label: const Text('Cambiar contrase√±a'),
                 ),
                 const SizedBox(height: 10),
                 FilledButton.icon(
@@ -1840,7 +1840,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                     foregroundColor: SrColors.danger,
                   ),
                   icon: const Icon(Icons.logout_rounded, size: 18),
-                  label: const Text('Cerrar sesi¢n'),
+                  label: const Text('Cerrar sesi√≥n'),
                 ),
                 const SizedBox(height: 20),
                 Center(
@@ -1857,7 +1857,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                         ),
                       ),
                       Text(
-                        'Versi¢n ${AppConfig.version}',
+                        'Versi√≥n ${AppConfig.version}',
                         style: const TextStyle(
                           fontSize: 10,
                           color: SrColors.mutedSoft,
@@ -1885,7 +1885,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
 
     if (changed == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Contrase§a actualizada correctamente.')),
+        const SnackBar(content: Text('Contrase√±a actualizada correctamente.')),
       );
     }
   }
@@ -1927,7 +1927,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                 onPressed: () =>
                     Navigator.pop(sheetContext, ImageSource.gallery),
                 icon: const Icon(Icons.photo_library_outlined, size: 18),
-                label: const Text('Elegir de la galer°a'),
+                label: const Text('Elegir de la galer√≠a'),
               ),
             ],
           ),
@@ -1950,7 +1950,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('No se pudo abrir la c†mara o la galer°a.'),
+          content: Text('No se pudo abrir la c√°mara o la galer√≠a.'),
         ),
       );
       return;
@@ -1985,8 +1985,8 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Cerrar sesi¢n'),
-        content: const Text('®Quieres salir de tu cuenta en este dispositivo?'),
+        title: const Text('Cerrar sesi√≥n'),
+        content: const Text('¬øQuieres salir de tu cuenta en este dispositivo?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),

@@ -1,0 +1,32 @@
+name: Build iOS IPA
+
+# Botón manual en GitHub: Actions > Build iOS IPA > Run workflow
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    # Los runners macOS son gratis en repositorios públicos.
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build unsigned IPA
+        # Sin certificados de Apple: luego se firma con AltStore en tu PC.
+        run: flutter build ipa --release --no-codesign
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: snaproll-ios-ipa
+          path: build/ios/ipa/*.ipa
+          retention-days: 7

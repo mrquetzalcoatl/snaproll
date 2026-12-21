@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../models/models.dart';
 import 'api_client.dart';
 import 'assignment_alerts.dart';
+import 'background_worker.dart';
 import 'config.dart';
 import 'notification_service.dart';
 import 'notification_settings.dart';
@@ -149,6 +150,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         lastSyncAt = DateTime.now();
         _startAutoRefresh();
         unawaited(reportLocation());
+        unawaited(BackgroundWorker.scheduleQuickCheck());
       } on ApiException catch (error) {
         if (error.status == 401) {
           await _clearSession();
@@ -593,17 +595,30 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (isAuthenticated) {
         _startAutoRefresh();
         refreshAssignments(silent: true);
-        unawaited(refreshLocationAccess().then((access) {
-          if (access == LocationAccess.granted) {
-            reportLocation();
-          }
-        }));
+        unawaited(
+          refreshLocationAccess().then((access) {
+            if (access == LocationAccess.granted) {
+              reportLocation();
+            }
+          }),
+        );
       }
-    } else if (state == AppLifecycleState.paused ||
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      // No se consulta el servidor con la app en segundo plano; al volver se
-      // retoma el refresco y se sincroniza lo pendiente de inmediato.
-      _stopAutoRefresh();
+      // La app pasa a segundo plano/cerrada: reportar ubicación una vez y
+      // programar chequeo en background para mantener rastreo por seguridad.
+      if (isAuthenticated) {
+        unawaited(reportLocation());
+        unawaited(BackgroundWorker.scheduleQuickCheck());
+      }
+      // Solo detenemos el timer periódico cuando ya no está visible.
+      if (state == AppLifecycleState.paused ||
+          state == AppLifecycleState.hidden ||
+          state == AppLifecycleState.detached) {
+        _stopAutoRefresh();
+      }
     }
   }
 
@@ -840,6 +855,29 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<AssignmentDetail> fetchAssignment(int id) async {
     final current = user;
+
+    // Sin internet conocido: abre directo desde caché/lista local para no
+    // hacer esperar al usuario con un timeout de red.
+    if (isOffline && current != null) {
+      final localDetail = await _offline.loadDetail(current.id, id);
+      if (localDetail != null) {
+        final detail = AssignmentDetail.fromJson(localDetail);
+        return AssignmentDetail(
+          assignment: _applyPendingToAssignment(detail.assignment),
+          evidence: detail.evidence,
+          reports: detail.reports,
+        );
+      }
+      final local = _assignmentFromMemory(id);
+      if (local != null) {
+        return AssignmentDetail(
+          assignment: _applyPendingToAssignment(local),
+          evidence: const [],
+          reports: const [],
+        );
+      }
+    }
+
     try {
       final data = await api.get('assignment', query: {'id': '$id'});
       if (data is! Map<String, dynamic>) {
@@ -864,20 +902,53 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (!error.isNetwork || current == null) rethrow;
 
       final cached = await _offline.loadDetail(current.id, id);
-      if (cached == null) {
+      if (cached != null) {
+        isOffline = true;
+        final detail = AssignmentDetail.fromJson(cached);
+        return AssignmentDetail(
+          assignment: _applyPendingToAssignment(detail.assignment),
+          evidence: detail.evidence,
+          reports: detail.reports,
+        );
+      }
+
+      // Sin caché del detalle: usar la asignación ya cargada en memoria/lista
+      // para que el trabajador pueda abrirla, ver la info y tomar evidencias
+      // aunque nunca la haya abierto con internet.
+      final local = _assignmentFromMemory(id);
+      if (local != null) {
         isOffline = true;
         notifyListeners();
-        rethrow;
+        return AssignmentDetail(
+          assignment: _applyPendingToAssignment(local),
+          evidence: const [],
+          reports: const [],
+        );
       }
 
       isOffline = true;
-      final detail = AssignmentDetail.fromJson(cached);
-      return AssignmentDetail(
-        assignment: _applyPendingToAssignment(detail.assignment),
-        evidence: detail.evidence,
-        reports: detail.reports,
-      );
+      notifyListeners();
+      rethrow;
+    } catch (_) {
+      // Cualquier otro fallo (p. ej. parseo) intenta caer a la copia local.
+      final local = _assignmentFromMemory(id);
+      if (local != null) {
+        isOffline = true;
+        return AssignmentDetail(
+          assignment: _applyPendingToAssignment(local),
+          evidence: const [],
+          reports: const [],
+        );
+      }
+      rethrow;
     }
+  }
+
+  Assignment? _assignmentFromMemory(int id) {
+    for (final item in assignments) {
+      if (item.id == id) return item;
+    }
+    return null;
   }
 
   /// Actualiza el estado. Devuelve `true` si quedó en espera por falta de
@@ -930,7 +1001,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await refreshAssignments(silent: true);
       return false;
     } on ApiException catch (error) {
-      if (!error.isNetwork) rethrow;
+      // Sin internet o error temporal del servidor: guardar localmente.
+      final canQueue =
+          error.isNetwork ||
+          error.status == 408 ||
+          error.status == 409 ||
+          error.status == 429 ||
+          (error.status != null && error.status! >= 500);
+      if (!canQueue) rethrow;
 
       final job = await _enqueueJob(
         type: 'evidence',
@@ -961,7 +1039,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await refreshAssignments(silent: true);
       return false;
     } on ApiException catch (error) {
-      if (!error.isNetwork) rethrow;
+      // Sin internet o error temporal: guardar localmente para no perder el reporte.
+      final canQueue =
+          error.isNetwork ||
+          error.status == 408 ||
+          error.status == 409 ||
+          error.status == 429 ||
+          (error.status != null && error.status! >= 500);
+      if (!canQueue) rethrow;
 
       final job = await _enqueueJob(
         type: 'report',
@@ -1019,34 +1104,175 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await refreshAssignments(silent: true);
       return false;
     } on ApiException catch (error) {
-      if (!error.isNetwork) {
-        if (error.status == 409) {
-          // Ya se envió antes (se perdió la respuesta). No se duplica.
-          await _suppressSelfAlert(assignmentId);
-          await refreshAssignments(silent: true);
-          return false;
-        }
-        rethrow;
+      // Sin internet: guardar para enviar después automáticamente.
+      if (error.isNetwork) {
+        final job = await _enqueueJob(
+          type: 'finalize',
+          assignmentId: assignmentId,
+          fields: {'note': note, 'types': types.join(',')},
+          files: [
+            for (var i = 0; i < photos.length; i++)
+              PendingFile(
+                field: 'file$i',
+                path: photos[i].path,
+                fileName: photos[i].fileName,
+              ),
+          ],
+        );
+        await _suppressSelfAlert(assignmentId);
+        _markPending(job);
+        notifyListeners();
+        return true;
       }
 
-      final job = await _enqueueJob(
-        type: 'finalize',
-        assignmentId: assignmentId,
-        fields: {'note': note, 'types': types.join(',')},
-        files: [
-          for (var i = 0; i < photos.length; i++)
+      // Ya se envió antes (se perdió la respuesta) o ya está finalizada.
+      if (error.status == 409) {
+        await _suppressSelfAlert(assignmentId);
+        await refreshAssignments(silent: true);
+        return false;
+      }
+
+      // Compatibilidad: algunas cuentas/endpoints no permiten `finalize_assignment`
+      // (p. ej. asignaciones creadas por el propio trabajador). Intentamos enviar
+      // reporte y evidencias por los endpoints individuales.
+      final canFallback =
+          error.status == 400 ||
+          error.status == 403 ||
+          error.status == 404 ||
+          error.status == 422;
+      if (canFallback) {
+        // `true` = quedó algo en la cola; `false` = se envió por los
+        // endpoints individuales (aunque el cierre no esté disponible).
+        return _finalizeByIndividualUploads(
+          assignmentId: assignmentId,
+          note: note,
+          photos: photos,
+        );
+      }
+
+      // Error temporal del servidor: guardar localmente para no perder el trabajo.
+      final transient =
+          error.status == 408 ||
+          error.status == 429 ||
+          (error.status != null && error.status! >= 500);
+      if (transient) {
+        final queued = await _enqueueFinalizeFallback(
+          assignmentId: assignmentId,
+          note: note,
+          photos: photos,
+        );
+        if (queued) return true;
+      }
+
+      rethrow;
+    }
+  }
+
+  /// Compatibilidad para cuando `finalize_assignment` no está disponible.
+  /// Sube evidencias y reporte por separado; si falta internet, los encola.
+  Future<bool> _finalizeByIndividualUploads({
+    required int assignmentId,
+    required String note,
+    required List<PendingPhoto> photos,
+  }) async {
+    final trimmed = note.trim();
+    var queuedAny = false;
+
+    // Subir fotos primero (cada una como evidencia individual).
+    for (final photo in photos) {
+      try {
+        await api.postMultipart(
+          'evidence_upload',
+          {'assignment_id': '$assignmentId', 'type': photo.type, 'note': ''},
+          filePath: photo.path,
+          fileName: photo.fileName,
+        );
+      } on ApiException {
+        // El endpoint individual tampoco aceptó la foto: se conserva en la
+        // cola para no perder la evidencia y se reintenta al sincronizar.
+        await _enqueueJob(
+          type: 'evidence',
+          assignmentId: assignmentId,
+          fields: {'type': photo.type, 'note': ''},
+          files: [
             PendingFile(
-              field: 'file$i',
-              path: photos[i].path,
-              fileName: photos[i].fileName,
+              field: 'file',
+              path: photo.path,
+              fileName: photo.fileName,
             ),
-        ],
-      );
-      await _suppressSelfAlert(assignmentId);
-      _markPending(job);
+          ],
+        );
+        queuedAny = true;
+      }
+    }
+
+    // Luego enviar reporte.
+    if (trimmed.isNotEmpty) {
+      try {
+        await api.postMultipart('report_create', {
+          'assignment_id': '$assignmentId',
+          'note': trimmed,
+        });
+      } on ApiException {
+        await _enqueueJob(
+          type: 'report',
+          assignmentId: assignmentId,
+          fields: {'note': trimmed},
+        );
+        queuedAny = true;
+      }
+    }
+
+    await _suppressSelfAlert(assignmentId);
+    if (queuedAny) {
+      // Hay partes pendientes; se verán como pendientes de envío.
+      isOffline = true;
       notifyListeners();
       return true;
     }
+
+    await refreshAssignments(silent: true);
+    return false;
+  }
+
+  /// Respaldo cuando no se puede llamar a `finalize_assignment`: guarda el
+  /// reporte y las evidencias como trabajos pendientes (compatibilidad).
+  Future<bool> _enqueueFinalizeFallback({
+    required int assignmentId,
+    required String note,
+    required List<PendingPhoto> photos,
+  }) async {
+    final trimmed = note.trim();
+    if (trimmed.isEmpty && photos.isEmpty) return false;
+
+    PendingJob? lastJob;
+    if (trimmed.isNotEmpty) {
+      lastJob = await _enqueueJob(
+        type: 'report',
+        assignmentId: assignmentId,
+        fields: {'note': trimmed},
+      );
+    }
+    for (final photo in photos) {
+      lastJob = await _enqueueJob(
+        type: 'evidence',
+        assignmentId: assignmentId,
+        fields: {'type': photo.type, 'note': ''},
+        files: [
+          PendingFile(
+            field: 'file',
+            path: photo.path,
+            fileName: photo.fileName,
+          ),
+        ],
+      );
+    }
+
+    if (lastJob == null) return false;
+    await _suppressSelfAlert(assignmentId);
+    _markPending(lastJob);
+    notifyListeners();
+    return true;
   }
 
   /// Crea una asignación propia desde la app (trabajo extra o incidencia).
@@ -1080,6 +1306,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
     // La asignación que el propio trabajador crea no debe sonar como aviso.
     await _suppressSelfAlert(created.id);
+    // Guardar detalle local para que pueda abrirse y recibir evidencias sin internet.
+    final current = user;
+    if (current != null) {
+      try {
+        await _offline.saveDetail(current.id, created.id, {
+          'assignment': (data['assignment'] as Map).cast<String, dynamic>(),
+          'evidence': const [],
+          'reports': const [],
+        });
+      } catch (_) {}
+    }
     await refreshAssignments();
     return created;
   }
@@ -1158,8 +1395,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return granted;
   }
 
-  Future<bool> loadGlobalWelcomeAccepted() => _offline.loadGlobalWelcomeAccepted();
-  Future<void> saveGlobalWelcomeAccepted({bool notifications = false}) => _offline.saveGlobalWelcomeAccepted(notifications: notifications);
+  Future<bool> loadGlobalWelcomeAccepted() =>
+      _offline.loadGlobalWelcomeAccepted();
+  Future<void> saveGlobalWelcomeAccepted({bool notifications = false}) =>
+      _offline.saveGlobalWelcomeAccepted(notifications: notifications);
 
   Future<bool> areSystemNotificationsEnabled() {
     return NotificationService.instance.areNotificationsEnabled();

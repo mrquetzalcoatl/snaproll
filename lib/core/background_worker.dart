@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -48,13 +48,32 @@ class BackgroundWorker {
           _uniqueTaskName,
           snaprollBackgroundTask,
           frequency: const Duration(minutes: 15),
-          constraints: Constraints(networkType: NetworkType.connected),
           existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+          backoffPolicy: BackoffPolicy.linear,
+          backoffPolicyDelay: const Duration(minutes: 5),
         );
       }
     } catch (_) {
       // Sin revisión en segundo plano la app sigue funcionando al abrirse.
     }
+  }
+
+  /// Programa un chequeo rápido (p. ej. al salir de la app) para mantener
+  /// ubicación y sincronización activas por seguridad.
+  static Future<void> scheduleQuickCheck() async {
+    if (kIsWeb) return;
+    try {
+      if (Platform.isAndroid || Platform.isIOS) {
+        await Workmanager().registerOneOffTask(
+          'snaproll.quick.location',
+          snaprollBackgroundTask,
+          initialDelay: const Duration(minutes: 5),
+          existingWorkPolicy: ExistingWorkPolicy.replace,
+          backoffPolicy: BackoffPolicy.linear,
+          backoffPolicyDelay: const Duration(minutes: 5),
+        );
+      }
+    } catch (_) {}
   }
 
   static Future<void> cancel() async {
@@ -103,6 +122,14 @@ Future<bool> runBackgroundAssignmentCheck() async {
     ),
   );
   api.token = token;
+
+  // Enviar primero lo que quedó en cola sin conexión: si el teléfono recuperó
+  // internet con la app cerrada, las evidencias y reportes se suben solos.
+  try {
+    await syncQueuedUploads(api, user.id);
+  } catch (_) {
+    // La cola se reintenta en la siguiente ejecución.
+  }
 
   try {
     final data = await api.get('assignments', query: {'filter': 'all'});
@@ -153,11 +180,12 @@ Future<bool> runBackgroundAssignmentCheck() async {
       settings = const NotificationSettings();
     }
 
-    // Ubicaci?n de seguridad en segundo plano (si el permiso ya fue otorgado).
+    // Ubicación de seguridad en segundo plano (si el permiso ya fue otorgado).
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       final permission = await Geolocator.checkPermission();
-      final allowed = serviceEnabled &&
+      final allowed =
+          serviceEnabled &&
           permission != LocationPermission.denied &&
           permission != LocationPermission.deniedForever;
       if (allowed) {
@@ -174,7 +202,7 @@ Future<bool> runBackgroundAssignmentCheck() async {
         });
       }
     } catch (_) {
-      // La ubicaci?n no debe impedir los avisos.
+      // La ubicación no debe impedir los avisos.
     }
 
     if (settings.enabled && alerts.isNotEmpty) {
@@ -191,6 +219,136 @@ Future<bool> runBackgroundAssignmentCheck() async {
   } catch (_) {
     return false;
   } finally {
+    // Reprogramar chequeo para mantener rastreo activo por seguridad.
+    try {
+      await BackgroundWorker.scheduleQuickCheck();
+    } catch (_) {}
     api.close();
   }
+}
+
+/// Envía los trabajos que quedaron en la cola offline. Se ejecuta desde el
+/// isolate de segundo plano para que las evidencias y reportes no dependan de
+/// que el usuario abra la app.
+Future<void> syncQueuedUploads(ApiClient api, int userId) async {
+  final store = OfflineStore();
+  List<PendingJob> jobs;
+  try {
+    jobs = await store.loadQueue(userId);
+  } catch (_) {
+    return;
+  }
+  if (jobs.isEmpty) return;
+
+  final remaining = <PendingJob>[];
+  var stopped = false;
+
+  for (final job in jobs) {
+    if (stopped) {
+      remaining.add(job);
+      continue;
+    }
+
+    try {
+      var filesReady = true;
+      for (final file in job.files) {
+        if (!await File(file.path).exists()) {
+          filesReady = false;
+          break;
+        }
+      }
+      if (!filesReady) {
+        // Sin la foto no se puede enviar; se conserva para que la app lo
+        // detecte al abrirse y avise al usuario.
+        remaining.add(job);
+        stopped = true;
+        continue;
+      }
+
+      await _runQueuedJob(api, job);
+      await store.deleteAttachments(job.files);
+    } on ApiException catch (error) {
+      // 409: el servidor ya recibió el envío, se descarta sin duplicar.
+      if (job.type == 'finalize' && error.status == 409) {
+        await store.deleteAttachments(job.files);
+        continue;
+      }
+      remaining.add(job.copyWith(attempts: job.attempts + 1));
+      stopped = true;
+    } catch (_) {
+      remaining.add(job.copyWith(attempts: job.attempts + 1));
+      stopped = true;
+    }
+  }
+
+  try {
+    await store.saveQueue(userId, remaining);
+  } catch (_) {
+    // Silencioso: se reintenta en el próximo ciclo.
+  }
+}
+
+Future<void> _runQueuedJob(ApiClient api, PendingJob job) async {
+  if (job.type == 'finalize') {
+    await api.postMultipart(
+      'finalize_assignment',
+      {
+        'assignment_id': '${job.assignmentId}',
+        'note': job.fields['note'] ?? '',
+        'types': job.fields['types'] ?? '',
+      },
+      files: [
+        for (final file in job.files)
+          UploadFile(
+            field: file.field,
+            path: file.path,
+            fileName: file.fileName,
+          ),
+      ],
+      timeout: const Duration(minutes: 4),
+    );
+    return;
+  }
+
+  if (job.type == 'report') {
+    final file = job.files.isEmpty ? null : job.files.first;
+    await api.postMultipart(
+      'report_create',
+      {
+        'assignment_id': '${job.assignmentId}',
+        'note': job.fields['note'] ?? '',
+      },
+      filePath: file?.path,
+      fileName: file?.fileName,
+      timeout: const Duration(minutes: 3),
+    );
+    return;
+  }
+
+  if (job.type == 'evidence') {
+    final file = job.files.isEmpty ? null : job.files.first;
+    await api.postMultipart(
+      'evidence_upload',
+      {
+        'assignment_id': '${job.assignmentId}',
+        'type': job.fields['type'] ?? 'Proceso',
+        'note': job.fields['note'] ?? '',
+      },
+      filePath: file?.path,
+      fileName: file?.fileName,
+      timeout: const Duration(minutes: 3),
+    );
+    return;
+  }
+
+  if (job.type == 'status') {
+    await api.postJson('assignment_status', {
+      'id': job.assignmentId,
+      'status': job.fields['status'] ?? '',
+      'note': job.fields['note'] ?? '',
+    });
+    return;
+  }
+
+  throw const ApiException('Tipo de envío pendiente desconocido.');
 }
