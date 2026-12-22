@@ -20,13 +20,21 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build unsigned IPA
+      - name: Build unsigned archive
         # Sin certificados de Apple: luego se firma con AltStore en tu PC.
         run: flutter build ipa --release --no-codesign
+
+      - name: Package unsigned IPA
+        # Flutter 3.50 con --no-codesign genera el .xcarchive pero no el .ipa.
+        run: |
+          mkdir -p build/ios/ipa/Payload
+          cp -R build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa
+          zip -qry snaproll.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: snaproll-ios-ipa
-          path: build/ios/ipa/*.ipa
+          path: build/ios/ipa/snaproll.ipa
           retention-days: 7
