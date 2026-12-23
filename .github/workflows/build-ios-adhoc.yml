@@ -1,0 +1,144 @@
+name: Build iOS Ad Hoc (OTA)
+
+# Genera un IPA firmado para distribución Ad Hoc desde tu propia web
+# (instalación con un toque mediante itms-services:// y manifest.plist).
+# Botón manual: Actions > Build iOS Ad Hoc (OTA) > Run workflow
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Prepare signing keychain and profile
+        env:
+          DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
+          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+          ADHOC_PROVISION: ${{ secrets.ADHOC_PROVISION }}
+        run: |
+          set -euo pipefail
+          : "${DIST_CERT_P12:?Falta el secret DIST_CERT_P12}"
+          : "${DIST_CERT_PASSWORD:?Falta el secret DIST_CERT_PASSWORD}"
+          : "${ADHOC_PROVISION:?Falta el secret ADHOC_PROVISION}"
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/snaproll.keychain-db"
+          KEYCHAIN_PASSWORD="snaproll-ci-keychain"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          echo "$DIST_CERT_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" \
+            -k "$KEYCHAIN_PATH" -P "$DIST_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" \
+            $(security list-keychains -d user | tr -d '"')
+
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$ADHOC_PROVISION" | base64 --decode > \
+            "$HOME/Library/MobileDevice/Provisioning Profiles/SnapRollAdHoc.mobileprovision"
+
+          PROFILE_NAME=$(security cms -D -i \
+            "$HOME/Library/MobileDevice/Provisioning Profiles/SnapRollAdHoc.mobileprovision" \
+            | /usr/libexec/PlistBuddy -c 'Print :Name')
+          TEAM_ID=$(security cms -D -i \
+            "$HOME/Library/MobileDevice/Provisioning Profiles/SnapRollAdHoc.mobileprovision" \
+            | /usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0')
+          echo "PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
+          echo "TEAM_ID=$TEAM_ID" >> "$GITHUB_ENV"
+          echo "Perfil: $PROFILE_NAME | Equipo: $TEAM_ID"
+
+      - name: Build archive
+        # En algunos runners Flutter intenta exportar y falla sin equipo configurado;
+        # el .xcarchive ya quedó generado antes de ese paso y se exporta abajo.
+        run: |
+          flutter build ipa --release --no-codesign || true
+          test -f build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
+
+      - name: Sign and export Ad Hoc IPA
+        env:
+          BUNDLE_ID: com.itsupport.snaproll
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>ad-hoc</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>destination</key><string>export</string>
+            <key>compileBitcode</key><false/>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>${BUNDLE_ID}</key><string>${PROFILE_NAME}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/ios/archive/Runner.xcarchive \
+            -exportPath build/ios/adhoc \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+          mv build/ios/adhoc/Runner.ipa build/ios/adhoc/SnapRoll.ipa
+          unzip -l build/ios/adhoc/SnapRoll.ipa | head -15
+
+      - name: Generate OTA manifest.plist
+        env:
+          PUBLIC_IPA_URL: ${{ secrets.PUBLIC_IPA_URL }}
+        run: |
+          set -euo pipefail
+          : "${PUBLIC_IPA_URL:?Falta el secret PUBLIC_IPA_URL (https://.../SnapRoll.ipa)}"
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+            build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app/Info.plist)
+          cat > build/ios/adhoc/manifest.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>items</key>
+            <array>
+              <dict>
+                <key>assets</key>
+                <array>
+                  <dict>
+                    <key>kind</key><string>software-package</string>
+                    <key>url</key><string>${PUBLIC_IPA_URL}</string>
+                  </dict>
+                </array>
+                <key>metadata</key>
+                <dict>
+                  <key>bundle-identifier</key><string>com.itsupport.snaproll</string>
+                  <key>bundle-version</key><string>${VERSION}</string>
+                  <key>kind</key><string>software</string>
+                  <key>title</key><string>SnapRoll</string>
+                </dict>
+              </dict>
+            </array>
+          </dict>
+          </plist>
+          EOF
+          echo "Versión: $VERSION | URL: $PUBLIC_IPA_URL"
+
+      - name: Upload Ad Hoc IPA and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: snaproll-adhoc-ota
+          path: |
+            build/ios/adhoc/SnapRoll.ipa
+            build/ios/adhoc/manifest.plist
+          retention-days: 30
