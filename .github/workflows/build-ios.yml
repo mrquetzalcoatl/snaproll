@@ -1,6 +1,6 @@
 name: Build iOS IPA
 
-# Botón manual en GitHub: Actions > Build iOS IPA > Run workflow
+# Boton manual en GitHub: Actions > Build iOS IPA > Run workflow
 on:
   workflow_dispatch:
 
@@ -17,23 +17,30 @@ jobs:
           flutter-version: '3.50.4'
           channel: stable
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Preparar iOS
+        run: |
+          flutter pub get
+          flutter precache --ios
+          flutter build ios --config-only
 
-      - name: Build unsigned app
-        # Xcode compila el .app sin firmar; Flutter marca error al no haber Development Team,
-        # por eso se ignora el codigo de salida y se empaqueta el .app resultante.
-        run: flutter build ios --release --no-codesign || true
+      - name: Build unsigned archive con xcodebuild
+        # Sin equipo de Apple: se desactiva la firma directamente en Xcode.
+        run: |
+          xcodebuild -workspace ios/Runner.xcworkspace \
+            -scheme Runner -configuration Release -sdk iphoneos \
+            -archivePath build/ios/archive/Runner.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            archive
 
       - name: Package unsigned IPA
         run: |
-          APP=$(find build/ios -name Runner.app -type d -print -quit)
-          if [ -z "$APP" ]; then
-            echo "No se encontro Runner.app"
-            find build/ios -maxdepth 3 | head -n 40
+          APP="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
+          if [ ! -f "$APP/Runner" ]; then
+            echo "No se genero el binario Runner.app/Runner"
             exit 1
           fi
-          echo "Empaquetando: $APP"
           mkdir -p build/ios/ipa/Payload
           cp -R "$APP" build/ios/ipa/Payload/
           cd build/ios/ipa
