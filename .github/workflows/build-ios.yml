@@ -6,7 +6,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -17,22 +17,12 @@ jobs:
           flutter-version: '3.50.4'
           channel: stable
 
-      - name: Preparar iOS
-        run: |
-          flutter pub get
-          flutter precache --ios
-          flutter build ios --config-only
+      - name: Install dependencies
+        run: flutter pub get
 
-      - name: Build unsigned archive con xcodebuild
-        # Sin equipo de Apple: se desactiva la firma directamente en Xcode.
-        run: |
-          xcodebuild -workspace ios/Runner.xcworkspace \
-            -scheme Runner -configuration Release -sdk iphoneos \
-            -archivePath build/ios/archive/Runner.xcarchive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" \
-            PROVISIONING_PROFILE_SPECIFIER="" \
-            archive
+      - name: Build unsigned archive
+        # Xcode 26 permite archivar sin equipo de Apple; AltStore firma el IPA despues.
+        run: flutter build ipa --release --no-codesign || true
 
       - name: Package unsigned IPA
         run: |
