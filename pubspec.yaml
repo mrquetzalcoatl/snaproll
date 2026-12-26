@@ -50,7 +50,8 @@ dependencies:
 
 dependency_overrides:
   workmanager_apple: 0.9.5
-  workmanager_platform_interface: 0.9.3
+  workmanager_platform_interface: 0.9.4
+  workmanager_android: 0.9.2
 
 dev_dependencies:
   flutter_test:
