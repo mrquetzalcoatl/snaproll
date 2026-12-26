@@ -21,16 +21,19 @@ jobs:
         run: flutter pub get
 
       - name: Build unsigned app
-        # Sin certificados de Apple: luego se firma con AltStore en tu PC.
-        run: flutter build ios --release --no-codesign
+        # Xcode compila el .app sin firmar; Flutter marca error al no haber Development Team,
+        # por eso se ignora el codigo de salida y se empaqueta el .app resultante.
+        run: flutter build ios --release --no-codesign || true
 
       - name: Package unsigned IPA
         run: |
           APP=$(find build/ios -name Runner.app -type d -print -quit)
           if [ -z "$APP" ]; then
             echo "No se encontro Runner.app"
+            find build/ios -maxdepth 3 | head -n 40
             exit 1
           fi
+          echo "Empaquetando: $APP"
           mkdir -p build/ios/ipa/Payload
           cp -R "$APP" build/ios/ipa/Payload/
           cd build/ios/ipa
