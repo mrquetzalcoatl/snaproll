@@ -6,7 +6,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -17,18 +17,28 @@ jobs:
           flutter-version: '3.50.4'
           channel: stable
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Preparar iOS
+        run: |
+          flutter pub get
+          flutter precache --ios
+          flutter build ios --config-only --no-codesign
 
-      - name: Build unsigned archive
-        # Xcode 26 permite archivar sin equipo de Apple; AltStore firma el IPA despues.
-        run: flutter build ipa --release --no-codesign || true
+      - name: Build unsigned archive con xcodebuild
+        run: |
+          xcodebuild -workspace ios/Runner.xcworkspace \
+            -scheme Runner -configuration Release -sdk iphoneos \
+            -archivePath build/ios/archive/Runner.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" \
+            CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="" \
+            archive
 
       - name: Package unsigned IPA
         run: |
           APP="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
           if [ ! -f "$APP/Runner" ]; then
             echo "No se genero el binario Runner.app/Runner"
+            find build/ios -maxdepth 5 -name "Runner.app" -o -name "*.xcarchive" | head -n 30
             exit 1
           fi
           mkdir -p build/ios/ipa/Payload
